@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>ISP Watcher - Network health</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="/"><span class="brand-icon" aria-hidden="true">~</span> ISP Watcher</a>
+    <nav aria-label="Main navigation">
+      <button class="nav-button active" data-view="overview">Overview</button>
+      <button class="nav-button" data-view="reports">Reports</button>
+      <button class="nav-button" data-view="admin">Admin</button>
+    </nav>
+    <span id="monitor-status" class="muted" role="status">Connecting...</span>
+  </header>
+  <main>
+    <div id="error" class="error hidden" role="alert"></div>
+    <section class="page-heading">
+      <div><p class="eyebrow">YOUR NETWORK, IN FOCUS</p><h1 id="page-title">Network overview</h1>
+      <p class="muted" id="page-subtitle">A clearer picture of what's between you and the internet.</p></div>
+      <div id="range-control"><label for="period">Report window</label>
+        <select id="period">
+          <option value="1">Last hour</option><option value="6">Last 6 hours</option>
+          <option value="24" selected>Last 24 hours</option><option value="168">Last 7 days</option>
+          <option value="720">Last 30 days</option>
+        </select>
+      </div>
+    </section>
+
+    <section id="overview-view">
+      <div id="diagnosis" class="diagnosis panel"><span class="status-orb" aria-hidden="true"></span>
+        <div><strong id="diagnosis-title">Getting a read on your network</strong>
+        <p id="diagnosis-message"></p><small id="diagnosis-caveat"></small></div>
+      </div>
+      <div class="section-title"><h2>At a glance</h2><span class="muted">Per-target report cards</span></div>
+      <div id="cards" class="cards"></div>
+      <div id="empty-state" class="panel empty hidden">
+        <span class="empty-icon" aria-hidden="true">+</span><h2>Start with your network's landmarks</h2>
+        <p>Add your gateway as a local target, then two independent internet targets.<br>
+          Together, they help distinguish a LAN problem from an upstream failure.</p>
+        <button id="get-started" class="primary">Add your first target</button>
+        <p class="muted">No targets are added or contacted automatically.</p>
+      </div>
+      <div class="section-title"><h2>Latest observations</h2><span class="muted">Select a row for individual attempts</span></div>
+      <div class="panel table-wrap"><table>
+        <thead><tr><th>Target</th><th>Check / scope</th><th>Status</th><th>Latency</th><th>Failed attempts</th><th>Last checked</th></tr></thead>
+        <tbody id="live-targets"></tbody>
+      </table></div>
+      <p class="footnote">A successful check means at least one attempt passed. Failed attempts can still reveal intermittent trouble.
+        No data is never counted as uptime.</p>
+    </section>
+
+    <section id="reports-view" class="hidden">
+      <form id="report-form" class="panel filters">
+        <label>From <input id="report-start" type="datetime-local" step="1" required></label>
+        <label>To <input id="report-end" type="datetime-local" step="1" required></label>
+        <label>Check type <select id="type-filter"><option value="">All check types</option>
+          <option value="icmp">ICMP</option><option value="http">HTTP</option>
+          <option value="dns">DNS</option><option value="tcp">TCP</option>
+        </select></label>
+        <button class="primary" type="submit">Apply range</button>
+        <a id="export" class="button secondary" href="/api/report.csv" download>Export CSV</a>
+        <fieldset><legend>Targets</legend><div id="report-targets" class="check-list"></div></fieldset>
+        <fieldset><legend>Metrics</legend><div class="check-list" id="report-metrics">
+          <label><input type="checkbox" value="latency_ms" checked> Latency (ms)</label>
+          <label><input type="checkbox" value="success_percent" checked> Successful checks (%)</label>
+          <label><input type="checkbox" value="loss_percent"> Failed attempts (%)</label>
+        </div></fieldset>
+      </form>
+      <section class="panel chart-panel">
+        <div class="section-title"><h2>Network quality over time</h2><span class="muted">ms on left / % on right</span></div>
+        <div id="chart" class="chart" role="img" aria-label="Selected targets and metrics plotted over time"></div>
+        <div id="chart-legend" class="chart-legend"></div>
+        <p class="footnote">Up to 300 time buckets per target. Percentages are sample-based bucket averages; latency averages successful attempts.
+          Empty buckets break the line. Compare independent destinations, not just protocols to the same server.</p>
+      </section>
+      <div class="section-title"><h2>Range summary</h2></div>
+      <div class="panel table-wrap"><table><thead><tr>
+        <th>Target</th><th>Uptime</th><th>Coverage</th><th>Incidents</th><th>Avg downtime</th>
+        <th>Avg latency</th><th>P95 latency</th><th>Jitter</th><th>Failed attempts</th>
+      </tr></thead><tbody id="report-summary"></tbody></table></div>
+      <div class="section-title"><h2>Observed downtime incidents</h2><span class="muted">Clipped to the selected window; gaps break incidents</span></div>
+      <div class="panel table-wrap"><table><thead><tr><th>Target</th><th>From</th><th>Through</th><th>Observed duration</th></tr></thead>
+        <tbody id="incidents"></tbody></table></div>
+    </section>
+
+    <section id="admin-view" class="hidden">
+      <div class="notice">No authentication is enabled. Keep this service on a trusted network or behind an authenticated reverse proxy.
+        Anyone with access can change checks and make the server contact network destinations.</div>
+      <div class="admin-grid">
+        <form id="target-form" class="panel">
+          <h2 id="form-title">Add a target</h2>
+          <p class="muted">Choose a landmark on your local or internet path.</p>
+          <input id="target-id" type="hidden">
+          <label>Name <input id="target-name" required maxlength="80" placeholder="Home gateway"></label>
+          <div class="form-row">
+            <label>Check type <select id="target-kind"><option value="icmp">ICMP / ping</option>
+              <option value="http">HTTP / HTTPS</option><option value="dns">DNS query</option><option value="tcp">TCP connection</option>
+            </select></label>
+            <label>Network scope <select id="target-scope"><option value="local">Local network</option>
+              <option value="internet">Internet</option><option value="other">Other (no diagnosis)</option></select></label>
+          </div>
+          <label><span id="address-label">IP address or hostname</span>
+            <input id="target-address" required maxlength="2048" placeholder="192.168.1.1"></label>
+          <p id="identity-note" class="footnote hidden">Address, check type, scope and protocol options are immutable so historical data stays meaningful.
+            To change them, create a new target and disable the old one.</p>
+          <div class="form-row">
+            <label>Interval (seconds)<input id="target-interval" type="number" min="5" max="86400" value="10" required></label>
+            <label>Timeout per attempt (s)<input id="target-timeout" type="number" min="0.1" max="10" step="0.1" value="2" required></label>
+            <label>Attempts per check<input id="target-attempts" type="number" min="1" max="4" value="1" required></label>
+          </div>
+          <div id="port-field" class="hidden"><label>Port<input id="target-port" type="number" min="1" max="65535"></label></div>
+          <div id="http-fields" class="hidden"><label>Expected final HTTP status<input id="target-status" type="number" min="100" max="599" value="200"></label></div>
+          <div id="dns-fields" class="form-row hidden">
+            <label>Query name<input id="target-dns-name" value="example.com" maxlength="253"></label>
+            <label>Record type<select id="target-dns-type"><option>A</option><option>AAAA</option><option>MX</option>
+              <option>TXT</option><option>NS</option><option>CNAME</option></select></label>
+          </div>
+          <label class="inline"><input id="target-enabled" type="checkbox" checked> Enabled</label>
+          <p class="footnote">All attempts run; one passing attempt makes the check up. Intervals are measured after the preceding check completes.
+            HTTP latency includes connect/TLS and time to response headers, not body download.</p>
+          <div class="actions"><button type="submit" class="primary">Save target</button><button type="button" id="cancel-edit" class="secondary">Reset form</button></div>
+          <p id="save-status" role="status" class="muted"></p>
+        </form>
+        <div>
+          <section class="panel"><h2>Configured targets</h2><div id="admin-targets"></div></section>
+          <form id="settings-form" class="panel settings"><h2>Data retention</h2>
+            <label>Keep results (days)<input id="retention" type="number" min="1" max="365" value="30" required></label>
+            <p class="muted">Pruned hourly. Reducing this value permanently removes older results on the next cleanup.
+              Database space is reused; the file may not shrink.</p>
+            <button type="submit" class="secondary">Save retention</button><p id="settings-status" role="status"></p>
+          </form>
+          <section class="panel settings"><h2>For a useful diagnosis</h2><ol class="guidance">
+            <li>Ping your actual LAN gateway IP. Docker's default gateway is not necessarily your router.</li>
+            <li>Add at least two unrelated internet destinations. Mix ICMP and HTTP if useful.</li>
+            <li>Query a specific DNS resolver to distinguish DNS issues from connectivity.</li>
+            <li>To test an access point, ping its management IP. This doesn't test a laptop's wireless link.</li>
+          </ol><p class="footnote">ICMP may be blocked or rate-limited even when normal traffic works.
+            Bridge networking includes Docker/NAT in the measured path.</p></section>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer><span>ISP Watcher</span><span>Small checks. A bigger picture.</span><span id="last-refresh">Local time</span></footer>
+  <dialog id="detail-dialog"><div class="section-title"><h2 id="detail-title">Check details</h2>
+    <button id="close-details" class="secondary">Close</button></div><div id="detail-content"></div></dialog>
+</body>
+</html>

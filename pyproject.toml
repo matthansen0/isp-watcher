@@ -1,0 +1,18 @@
+[project]
+name = "isp-watcher"
+version = "0.1.0"
+description = "A small, self-hosted network quality monitor"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115,<1",
+    "uvicorn>=0.34,<1",
+    "httpx>=0.28,<1",
+    "dnspython>=2.7,<3",
+]
+
+[dependency-groups]
+dev = ["pytest>=8,<10"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

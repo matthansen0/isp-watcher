@@ -1,0 +1,10 @@
+{
+  "name": "ISP Watcher (Python / Linux)",
+  "dockerComposeFile": "compose.yml",
+  "service": "dev",
+  "workspaceFolder": "/workspace",
+  "remoteUser": "vscode",
+  "postCreateCommand": "uv sync --frozen --group dev",
+  "forwardPorts": [8080],
+  "shutdownAction": "stopCompose"
+}
